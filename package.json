@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/unit/*.test.js",
-    "test:segmentation": "python3 tests/segmentation/evaluate_iou.py"
+    "test:segmentation": "if [ -x .venv/bin/python ]; then .venv/bin/python -m unittest discover -s tests/segmentation -p 'test_*.py'; else python3 -m unittest discover -s tests/segmentation -p 'test_*.py'; fi"
   },
   "engines": {
     "node": ">=18"

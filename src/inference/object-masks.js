@@ -74,12 +74,14 @@ export function createObjectMaskRecord(
   );
 
   return {
+    detectionId: detection.detectionId ?? null,
     className: detection.className,
     confidence: detection.confidence,
     mask: binaryMask,
     maskWidth: width,
     maskHeight: height,
-    maskPixelCount: countMaskPixels(binaryMask)
+    maskPixelCount: countMaskPixels(binaryMask),
+    coordinateSpace: "model-prototype-pixels"
   };
 }
 

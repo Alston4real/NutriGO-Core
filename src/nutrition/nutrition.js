@@ -4,7 +4,7 @@
  *
  * Calculates nutritional values from:
  * 1. Estimated food mass in grams
- * 2. Verified nutritional values per 100g
+ * 2. A matching nutrition record per 100 g, with provenance carried by caller
  */
 
 export function calculateNutrition(
@@ -24,6 +24,9 @@ export function calculateNutrition(
   const per100g =
     nutritionPer100g.per100g ??
     nutritionPer100g;
+  if (!Object.keys(per100g).length) {
+    throw new Error("Nutrition record must contain at least one nutrient.");
+  }
 
   for (const [nutrient, value] of Object.entries(per100g)) {
     if (!Number.isFinite(value) || value < 0) {

@@ -30,6 +30,10 @@ export function pixelsToMillimetres(pixels, scaleMmPerPixel) {
   return pixels * scaleMmPerPixel;
 }
 
+export function pixelsToCentimetres(pixels, scaleMmPerPixel) {
+  return pixelsToMillimetres(pixels, scaleMmPerPixel) / 10;
+}
+
 export function calculateReferenceScale(
   referenceWidthPixels,
   referenceHeightPixels,
@@ -48,18 +52,25 @@ export function calculateReferenceScale(
   };
 }
 
-export function calculateAreaCm2(
-  maskPixelCount,
-  scaleMmPerPixel
-) {
-  if (maskPixelCount < 0 || scaleMmPerPixel <= 0) {
+export function calculateAreaCm2(maskPixelCount, scaleMmPerPixel) {
+  const horizontal = typeof scaleMmPerPixel === "number"
+    ? scaleMmPerPixel
+    : scaleMmPerPixel?.horizontal;
+  const vertical = typeof scaleMmPerPixel === "number"
+    ? scaleMmPerPixel
+    : scaleMmPerPixel?.vertical;
+  if (
+    !Number.isFinite(maskPixelCount) ||
+    maskPixelCount < 0 ||
+    !Number.isFinite(horizontal) ||
+    !Number.isFinite(vertical) ||
+    horizontal <= 0 ||
+    vertical <= 0
+  ) {
     throw new Error("Invalid area measurements.");
   }
 
-  const areaMm2 =
-    maskPixelCount * scaleMmPerPixel ** 2;
-
-  return areaMm2 / 100;
+  return maskPixelCount * horizontal * vertical / 100;
 }
 /**
  * Convert segmentation mask pixels into
@@ -165,11 +176,45 @@ export function letterboxTransform(originalWidth, originalHeight, modelWidth, mo
     offsetY,
     scaledWidth,
     scaledHeight,
+    toModelPoint(pointX, pointY) {
+      return {
+        x: pointX * scale + offsetX,
+        y: pointY * scale + offsetY
+      };
+    },
     toOriginalPoint(pointX, pointY) {
       return {
         x: (pointX - offsetX) / scale,
         y: (pointY - offsetY) / scale
       };
     }
+  };
+}
+
+export function transformBoxToOriginal(box, transform, imageWidth, imageHeight) {
+  if (
+    !box ||
+    !transform ||
+    ![box.x, box.y, box.width, box.height, imageWidth, imageHeight].every(Number.isFinite) ||
+    box.width <= 0 ||
+    box.height <= 0 ||
+    imageWidth <= 0 ||
+    imageHeight <= 0
+  ) {
+    throw new Error("Invalid detection box or coordinate transform.");
+  }
+  const first = transform.toOriginalPoint(box.x - box.width / 2, box.y - box.height / 2);
+  const second = transform.toOriginalPoint(box.x + box.width / 2, box.y + box.height / 2);
+  const left = Math.max(0, Math.min(imageWidth, first.x));
+  const top = Math.max(0, Math.min(imageHeight, first.y));
+  const right = Math.max(left, Math.min(imageWidth, second.x));
+  const bottom = Math.max(top, Math.min(imageHeight, second.y));
+  return {
+    ...box,
+    x: (left + right) / 2,
+    y: (top + bottom) / 2,
+    width: right - left,
+    height: bottom - top,
+    coordinateSpace: "original-image-pixels"
   };
 }

@@ -39,28 +39,51 @@ export function calculateObjectDimensions(detection) {
  * 0 = background
  * 1 = food
  */
-export function calculateMaskArea(maskData, width, height) {
+export function calculateMaskArea(maskData, width, height, {
+  letterbox = null,
+  modelWidth = width,
+  modelHeight = height
+} = {}) {
   if (
     !maskData ||
     maskData.length !== width * height ||
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
     width <= 0 ||
-    height <= 0
+    height <= 0 ||
+    !Number.isFinite(modelWidth) ||
+    !Number.isFinite(modelHeight) ||
+    modelWidth <= 0 ||
+    modelHeight <= 0
   ) {
     throw new Error("Invalid segmentation mask.");
   }
 
   let foodPixels = 0;
+  let imagePixels = 0;
 
-  for (const pixel of maskData) {
-    if (pixel === 1) {
-      foodPixels++;
+  for (let index = 0; index < maskData.length; index++) {
+    let belongsToImage = true;
+    if (letterbox) {
+      const x = index % width;
+      const y = Math.floor(index / width);
+      const centerX = (x + 0.5) * modelWidth / width;
+      const centerY = (y + 0.5) * modelHeight / height;
+      belongsToImage = !(
+        centerX < letterbox.offsetX ||
+        centerX > letterbox.offsetX + letterbox.scaledWidth ||
+        centerY < letterbox.offsetY ||
+        centerY > letterbox.offsetY + letterbox.scaledHeight
+      );
     }
+    if (!belongsToImage) continue;
+    imagePixels++;
+    if (maskData[index] === 1) foodPixels++;
   }
 
   return {
     maskPixelCount: foodPixels,
-    coveragePercent:
-      (foodPixels / (width * height)) * 100
+    coveragePercent: imagePixels ? (foodPixels / imagePixels) * 100 : 0
   };
 }
 
@@ -73,7 +96,8 @@ export function createObjectMeasurement(
   maskWidth,
   maskHeight,
   imageWidth,
-  imageHeight
+  imageHeight,
+  { letterbox = null, modelWidth = maskWidth, modelHeight = maskHeight } = {}
 ) {
   if (
     !Number.isFinite(imageWidth) ||
@@ -88,11 +112,15 @@ export function createObjectMeasurement(
   const maskArea = calculateMaskArea(
     maskData,
     maskWidth,
-    maskHeight
+    maskHeight,
+    { letterbox, modelWidth, modelHeight }
   );
 
-  const modelInputMaskPixelCount =
-    convertMaskAreaToImagePixels(
+  const modelInputMaskPixelCount = letterbox
+    ? maskArea.maskPixelCount *
+      (modelWidth / maskWidth / letterbox.scale) *
+      (modelHeight / maskHeight / letterbox.scale)
+    : convertMaskAreaToImagePixels(
       maskArea.maskPixelCount,
       maskWidth,
       maskHeight,
@@ -105,7 +133,9 @@ export function createObjectMeasurement(
     confidence: detection.confidence,
     dimensions,
     maskArea,
-    modelInputMaskPixelCount
+    modelInputMaskPixelCount,
+    originalImageDimensions: { width: imageWidth, height: imageHeight },
+    maskCoordinateSpace: letterbox ? "model-prototype-pixels" : "image-pixels"
   };
 }
 

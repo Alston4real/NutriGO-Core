@@ -27,11 +27,15 @@ export const FOOD_DENSITY = Object.freeze({
   sausage: { valueGPerCm3: 1.00, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 }
 });
 
+function getPreparationState(foodIdentifier) {
+  if (foodIdentifier.endsWith("_cooked")) return "cooked";
+  if (foodIdentifier.endsWith("_raw")) return "raw";
+  return "unspecified";
+}
+
 export function getFoodDensity(foodName) {
-  const record = FOOD_DENSITY[foodName];
-  if (!record) {
-    throw new Error(`No density value found for: ${foodName}`);
-  }
+  const record = Object.hasOwn(FOOD_DENSITY, foodName) ? FOOD_DENSITY[foodName] : null;
+  if (!record) return null;
   if (!Number.isFinite(record.valueGPerCm3) || record.valueGPerCm3 <= 0) {
     throw new Error(`Invalid density value for: ${foodName}`);
   }
@@ -39,11 +43,18 @@ export function getFoodDensity(foodName) {
 }
 
 export function getFoodDensityRecord(foodName) {
-  const record = FOOD_DENSITY[foodName];
+  const record = Object.hasOwn(FOOD_DENSITY, foodName) ? FOOD_DENSITY[foodName] : null;
   if (!record) return null;
   return {
     ...record,
     foodIdentifier: foodName,
-    units: "g/cm3"
+    foodDescription: foodName.replaceAll("_", " "),
+    preparationState: getPreparationState(foodName),
+    measurementType: record.kind,
+    densityType: record.kind === "bulk" ? "bulk" : "intrinsic",
+    units: "g/cm3",
+    sourceName: "NutriGO prototype estimate",
+    sourceReference: null,
+    verificationStatus: "not_independently_verified"
   };
 }

@@ -44,8 +44,8 @@
 
     assert(Array.from(mask).join(",") === "1,1,0,0,1,0,0,0,1",
       "Expected binary threshold mask");
-    assert(pixelCount === 5, "Expected 5 foreground pixels");
-    assert(record.maskPixelCount === 5, "Object mask count differs");
+    assert(pixelCount === 4, "Expected 4 foreground pixels");
+    assert(record.maskPixelCount === 4, "Object mask count differs");
     assert(createBinaryMask(new Float32Array([0.5]), 1, 1, 0.5)[0] === 1,
       "Threshold must include values equal to threshold");
     assert(Array.from(createBinaryMask(new Float32Array(4), 2, 2)).join(",") === "0,0,0,0",
@@ -70,7 +70,7 @@
     );
 
     results.push(
-      pixelCount === 5 && record.maskPixelCount === 5
+      pixelCount === 4 && record.maskPixelCount === 4
         ? "PASS: Individual mask processing works."
         : "FAIL: Unexpected mask results."
     );

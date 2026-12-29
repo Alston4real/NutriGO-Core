@@ -33,7 +33,7 @@ The detection tensor layout is `box(4) + 20 class scores + 32 mask coefficients`
 2. Filter at a configurable confidence threshold, default 25%.
 3. Sort candidates by confidence.
 4. Apply class-aware box-IoU NMS, default threshold 0.45.
-5. Apply the configurable detection limit, default 20, without silently dropping results below the limit.
+5. Apply the configurable detection limit, default 20. The UI separately reports confidence-filtered, NMS-suppressed, and maximum-limit-discarded candidates, and explicitly warns on truncation.
 6. Combine prototype channels and coefficients with sigmoid activation.
 7. Retain the detection bounding box and threshold mask probabilities at 0.5.
 8. Reverse model letterboxing and represent coordinates in original image dimensions.
@@ -47,32 +47,34 @@ The original work states that FoodSeg103 was the underlying dataset source. Publ
 
 The complete dataset, original splits and annotation files are not present in this repository.
 
-## NutriGO class mapping
+## NutriGO class identity
 
-| Index | NutriGO label | Database identifier | Preparation-state behavior |
+The model predicts visual class labels only. Preparation state is not a model output and is not selected by the mapping layer. Food-record data coverage is incomplete and provisional; see `../../docs/food-data-audit.md`.
+
+| Index | NutriGO label | Normalized ingredient identifier | Class status |
 |---:|---|---|---|
-| 0 | plate | none (reference) | Not a food ingredient |
-| 1 | rice | rice_cooked | Treated cooked in legacy mapping |
-| 2 | chicken | chicken_cooked | Preparation state not inferred by segmentation |
-| 3 | cucumber | cucumber | State not inferred |
-| 4 | egg | egg_cooked | Legacy mapping is cooked |
-| 5 | bean_sprouts | bean_sprouts | State not inferred |
-| 6 | shrimp | shrimp_cooked | Legacy mapping is cooked |
-| 7 | sausage | sausage | State not inferred |
-| 8 | noodles | noodles_cooked | Legacy mapping is cooked |
-| 9 | sauce | sauce | State not inferred |
-| 10 | pepper | pepper | State not inferred |
-| 11 | fish | fish_cooked | Preparation state not inferred by segmentation |
-| 12 | broccoli | broccoli | State not inferred |
-| 13 | lettuce | lettuce | State not inferred |
-| 14 | carrot | carrot | State not inferred |
-| 15 | tomato | tomato | State not inferred |
-| 16 | onion | onion | State not inferred |
-| 17 | potato | potato_cooked | Legacy mapping is cooked |
-| 18 | bread | bread | State not inferred |
-| 19 | other_ingredients | none (unknown) | Unknown |
+| 0 | plate | none | Non-food reference |
+| 1 | rice | rice | Food; preparation unknown |
+| 2 | chicken | chicken | Food; preparation unknown |
+| 3 | cucumber | cucumber | Food; preparation unknown |
+| 4 | egg | egg | Food; preparation unknown |
+| 5 | bean_sprouts | bean_sprouts | Food; preparation unknown |
+| 6 | shrimp | shrimp | Food; preparation unknown |
+| 7 | sausage | sausage | Food; preparation unknown |
+| 8 | noodles | noodles | Food; preparation unknown |
+| 9 | sauce | sauce | Food; preparation unknown |
+| 10 | pepper | pepper | Food; preparation unknown |
+| 11 | fish | fish | Food; preparation unknown |
+| 12 | broccoli | broccoli | Food; preparation unknown |
+| 13 | lettuce | lettuce | Food; preparation unknown |
+| 14 | carrot | carrot | Food; preparation unknown |
+| 15 | tomato | tomato | Food; preparation unknown |
+| 16 | onion | onion | Food; preparation unknown |
+| 17 | potato | potato | Food; preparation unknown |
+| 18 | bread | bread | Food; preparation unknown |
+| 19 | other_ingredients | none | Food-like unknown; identity unavailable |
 
-The model does not have separately validated raw/cooked classes. The central mapping uses cooked variants only where the existing repository explicitly did so.
+The model does not have separately validated raw/cooked classes. Every food class requires an explicit preparation-state selection for database lookup; an unknown state never selects a cooked or raw variant.
 
 ## Known limitations
 

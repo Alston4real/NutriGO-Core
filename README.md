@@ -1,156 +1,89 @@
 # NutriGO-Core
 
-NutriGO-Core is a browser-first research prototype for food recognition, segmentation, two-dimensional measurement and nutrition estimation. The initial model targets a Singaporean and Southeast Asian food subset and is designed to grow toward depth-aware, cooking-aware AI assistance.
+NutriGO-Core is a browser-based food-recognition and segmentation research prototype. It runs the repository's existing YOLO11n-seg ONNX model with ONNX Runtime Web and returns per-detection masks and structured, explicitly qualified measurements. It does **not** establish accurate real-world food volume, mass, or nutrition from an ordinary RGB photograph.
 
-**This repository is a prototype.** Segmentation is not a clinical measurement system, nutrition data are not all independently audited, and ordinary RGB images do not provide reliable height or volume.
-
-## Current capabilities
-
-- Loads a YOLO11n-seg ONNX model in a browser with ONNX Runtime Web.
-- Accepts JPEG, PNG and WebP uploads, validates file size/type and uses letterboxed 640×640 preprocessing.
-- Parses 3-D detection tensors and 4-D mask-prototype tensors, applies confidence filtering and class-aware NMS, and supports a configurable detection limit.
-- Reconstructs independent binary masks and creates a separate visual overlay for overlapping detections.
-- Converts model/letterbox coordinates to original-image coordinates.
-- Provides optional known-reference calibration for plate width and height.
-- Exposes modular ellipsoid, mound and flat-food volume functions.
-- Calculates mass from volume and density and calculates nutrients for validated, existing records.
-- Labels prototype density and nutrition records as approximate/provisional.
-- Provides a cooking-science foundation that explicitly marks transformations as not implemented.
-- Includes Node assertion tests, browser assertion pages and a segmentation metric CLI.
-
-## Not currently implemented
-
-- Cooking-method recognition
-- Automatic preparation-state recognition
-- Depth or height estimation from RGB
-- Perspective-calibrated 3-D reconstruction
-- Verified Singapore food-composition imports
-- Cooking yield and nutrient-retention models
-- Backend API, AR interface or autonomous maintenance agent
-
-## Repository structure
+## Implemented pipeline
 
 ```text
-index.html                         Browser inference and measurement UI
-models/food-segmentation/          ONNX model and model documentation
-src/config/food-identifiers.js     Central model-label/database identifier map
-src/inference/                    Mask and postprocessing utilities
-src/measurement/                  Calibration, volume, mass and density
-src/nutrition/                    Nutrition records and mass scaling
-src/cooking/cooking-science.js    Future cooking transformation foundation
-tests/unit/                       Node assertion tests
-tests/inference/                  Browser mask assertions
-tests/measurement/                Browser measurement assertions
-tests/segmentation/               Dataset mask metrics
-docs/                             Architecture and maintenance documentation
+validated image
+  → 640×640 RGB letterbox / ONNX inference
+  → tensor validation and candidate decoding
+  → confidence filter / class-aware box NMS / configured output cap
+  → independent prototype-resolution masks
+  → original-image box coordinates and calibrated 2-D mask area (optional)
+  → optional user-entered thickness and geometric volume estimate
+  → preparation-specific provisional density / nutrition lookup
+  → per-ingredient structured results and valid-record-only totals
 ```
 
-## Installation and execution
+The model predicts only its 20 configured visual classes. It does not infer raw/cooked state. The UI leaves preparation unknown until a user explicitly selects a state. Volume is unavailable unless the user provides calibration and an ingredient thickness; the only currently wired volume method is calibrated mask area × user-measured thickness. This is a simplified flat-food approximation, not a general food-volume solution.
 
-The browser UI requires serving over HTTP rather than opening `index.html` with `file://`.
+## Running the browser application
+
+Serve the repository over HTTP; opening `index.html` directly is not supported.
 
 ```bash
-cd NutriGO-Core
 python3 -m http.server 4173
 ```
 
-Open `http://localhost:4173`, load the model, then upload an image and run recognition.
+Open `http://localhost:4173`, load the model, then select an image. Uploads are limited to JPEG, PNG, or WebP; 20 MiB; 8192 pixels per side; and 20 megapixels. The source image is retained in the browser, inference is letterboxed to 640×640, and each returned mask is retained at the model's prototype resolution rather than expanded into a full-resolution per-detection allocation.
 
-For Node tests:
+## Food identity, preparation, and data
+
+`src/config/food-identifiers.js` maps every model class to an ingredient-level identifier and explicitly marks non-food/unknown classes. Identity is separate from preparation state and database-record selection. An unknown state never falls through to a cooked or raw nutrition entry. `plate` has no ingredient data; `other_ingredients` has no normalized identity.
+
+Density and nutrition entries are the pre-existing NutriGO prototype values, retained only where they existed. The code labels them approximate/provisional and not independently verified. The FoodData Central link is a general reference, not a source-record citation: individual source IDs are unavailable. No values have been independently imported or verified against USDA or Singapore food-composition records. See [`docs/food-data-audit.md`](docs/food-data-audit.md) for class-by-class coverage and limitations.
+
+Missing records return `null` and are surfaced as unavailable. A mass requires a supplied volume and matching density for the explicitly selected preparation state. Nutrition additionally requires a matching nutrition record. Combined totals include only individual results with estimated mass and a matching nutrition record; estimates remain provisional.
+
+## Coordinates, calibration, and units
+
+The browser preserves aspect ratio when letterboxing to 640×640, records the scale and padding, and reverses the transform for original-image bounding boxes. Prototype masks stay in their own grid; foreground cells in letterbox padding are excluded from area measurement. Their estimated original-image pixel area uses the horizontal and vertical grid-to-image scales, then physical area is:
+
+```text
+area_cm² = mask_area_pixels × horizontal_mm_per_pixel
+                           × vertical_mm_per_pixel / 100
+```
+
+Distances are converted from pixels to millimetres or centimetres using the matching axis scale. Plate width and height, in pixels and millimetres, must all be entered by the user. The app does not automatically establish a plate's dimensions. A reference gives only a global 2-D scale; it does not correct camera tilt, perspective, lens distortion, plate curvature, or food height. Calibration is user-provided and not independently verified.
+
+Geometric volume helpers support ellipsoid, mound, and flat-food equations. They are library functions, not automatic model outputs. No height is inferred from RGB. The UI currently enables only area × user-entered thickness. Estimated mass uses `volume_cm³ × density_g/cm³`; the density values are provisional prototypes with no laboratory provenance. Nutrition scales a per-100-g database entry by estimated mass and is likewise provisional.
+
+## Detection statistics and masks
+
+Inference reports valid decoded candidates, confidence removals, class-aware box-NMS suppressions, maximum-limit discards, and final detections separately. NMS is class-aware and defaults to IoU 0.45; confidence threshold and maximum detections are configurable. A visible truncation warning is shown if detections are dropped by the configured cap. NMS uses bounding-box IoU and can still suppress a real same-class object with a highly overlapping box; masks are independent for detections that survive NMS.
+
+## Segmentation evaluation
+
+`tests/segmentation/evaluate_iou.py` supports binary masks and semantic integer-label masks. Semantic mode takes a JSON class-id-to-name map and reports per-image and per-class IoU, Dice, precision, and recall with dataset aggregation. Matching is by file stem; missing predictions and annotations are reported rather than silently paired. Invalid images, shape mismatches, and class IDs absent from the map are errors. Empty/empty binary masks have IoU and Dice 1; undefined precision/recall are 0. Classes absent from all predictions and references are excluded from mean class scores.
+
+There is no labeled NutriGO validation set in this repository. The evaluator is implemented and tested, but genuine model benchmarking and per-class performance claims are blocked until suitable, correctly labeled predictions and annotations are supplied.
+
+## Tests and checks
 
 ```bash
 npm test
-```
-
-For segmentation metric dependencies:
-
-```bash
 python3 -m venv .venv
-.venv/bin/pip install -r requirements-test.txt
-.venv/bin/python tests/segmentation/evaluate_iou.py --pred prediction.png --ref reference.png
+.venv/bin/python -m pip install -r requirements-test.txt
+npm run test:segmentation
+.venv/bin/python -m compileall -q tests/segmentation
+npm audit
 ```
 
-For directory-based per-class and dataset metrics:
+The Node suite covers mapping, tensor decoding, confidence filtering, NMS/truncation, mask processing, image limits, coordinate transforms, anisotropic calibration, area, volume, mass, database lookup, preparation ambiguity, per-item nutrition, and safe combined totals. The Python suite checks binary and semantic metrics, empty masks, class aggregation, missing files, and invalid label cases. Browser integration still requires manually loading the ONNX model in a browser; CI does not claim a browser-driven model benchmark.
 
-```bash
-.venv/bin/python tests/segmentation/evaluate_iou.py \
-  --pred-dir /path/to/predictions \
-  --ref-dir /path/to/references
-```
-
-## Inference pipeline
-
-1. Validate the image and decode it in the browser.
-2. Apply RGB letterboxing to 640×640 with gray padding.
-3. Normalize RGB channels to `[0, 1]` and create NCHW float32 input.
-4. Run YOLO11n-seg ONNX with the WASM execution provider.
-5. Interpret the detection tensor and segmentation prototype.
-6. Filter confidence, suppress class-aware overlapping boxes and apply the user-selected detection limit.
-7. Combine prototype channels with each detection's coefficients, threshold the mask and preserve one independent mask per detection.
-8. Reverse letterboxing and resize masks/bounding boxes into original-image coordinates.
-9. Present separate mask measurements and a combined visual overlay.
-
-Model-space pixels and box areas are not physical measurements.
-
-## Calibration and measurement limitations
-
-The optional plate calibration supports horizontal and vertical pixel scales from a user-provided rectangular reference. It does not correct perspective, lens distortion or camera tilt and does not establish object height. Plane-parallel assumptions are most defensible.
-
-Volume functions are geometric approximations only:
-
-- Ellipsoid: proportioned 3-D portions.
-- Elliptical mound: piled foods.
-- Flat food: area × measured thickness.
-
-No height should be invented from a conventional RGB image. When height, depth or validated area is unavailable, height/volume must remain unknown.
-
-Mass is computed as `volume_cm3 × density_g/cm3`. Density and mass uncertainty are exposed as prototype estimates. Bulk and intrinsic density are distinct in the density record.
-
-## Nutrition and provenance
-
-Nutrition records use per-100-g edible portions and mass scaling. Existing legacy values are labeled `provisional` and cite the USDA FoodData Central portal as a future verification target, but no specific record or precision is claimed. Records not in the database return an explicit missing-data error.
-
-## Testing
-
-`npm test` executes assertion-based Node tests for:
-
-- Central class mapping
-- Binary masks and empty masks
-- NMS and configurable limits
-- Letterbox/calibration behavior
-- Volume and mass
-- Density status
-- Nutrition and missing identifiers
-- Cooking-science status
-
-Browser test pages provide DOM-level assertion checks. The segmentation script reports IoU, Dice, precision, recall and true/false positives/negatives. Directory mode adds per-mask-name metrics and dataset-level aggregation.
-
-## Architecture for future systems
-
-The measurement pipeline should accept structured data:
+## Project layout
 
 ```text
-image { width, height, colorSpace }
-detections[] { identifier, preparation, confidence, box, mask }
-calibration { type, scaleMmPerPixel, assumptions, limitations }
-measurements[] { volumeCm3?, massGrams?, uncertainty }
-nutrition[] { per100g, source, status, calculatedValues }
+index.html                         Browser inference and result UI
+models/food-segmentation/          Existing YOLO11n-seg ONNX model
+src/config/food-identifiers.js     Central model-label and food-identity mapping
+src/inference/                     Decoding, NMS, masks, image constraints
+src/measurement/                   Coordinate calibration, area, volume, mass, density
+src/nutrition/                     Provisional composition and calculation
+tests/unit/                         Node integration/unit tests
+tests/segmentation/                 Binary and semantic segmentation metrics/tests
+docs/                               Architecture, data audit, scientific limits
 ```
 
-The existing modules can later be replaced or extended for:
-
-- Backend food-composition lookup
-- Depth-estimation and RGB-D measurement
-- Cooking-stage and preparation-state recognition
-- Verified raw/cooked food records
-- AR overlays and cooking guidance
-
-See `docs/architecture.md`, `docs/cooking-science.md` and `docs/maintenance-agent.md`.
-
-## Known limitations
-
-- Model performance is not independently benchmarked in this repository.
-- A 20-class segmentation model does not prove that an ingredient's cooking method is recognizable.
-- Plate calibration is only as good as the user-measured reference and viewpoint.
-- Nutrition values are intentionally cautious and incomplete.
-- No scientific cooking yield or retention coefficients are assumed.
+Depth-aware 3-D reconstruction, preparation-state recognition, laboratory density measurements, verified food-composition records, validated cooking transformations, AR, and performance benchmarking remain future work.
