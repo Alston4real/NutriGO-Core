@@ -12,13 +12,9 @@ export function createBinaryMask(
   height,
   threshold = 0.5
 ) {
-  if (
-    !maskProbabilities ||
-    maskProbabilities.length !== width * height ||
-    width <= 0 ||
-    height <= 0
-  ) {
-    throw new Error("Invalid mask probabilities.");
+  validateMaskDimensions(maskProbabilities, width, height);
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+    throw new Error("Invalid mask threshold.");
   }
 
   const binaryMask = new Uint8Array(width * height);
@@ -29,6 +25,24 @@ export function createBinaryMask(
   }
 
   return binaryMask;
+}
+
+export function validateMaskDimensions(maskProbabilities, width, height) {
+  if (
+    !ArrayBuffer.isView(maskProbabilities) &&
+    !Array.isArray(maskProbabilities)
+  ) {
+    throw new Error("Invalid mask probabilities.");
+  }
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    maskProbabilities.length !== width * height
+  ) {
+    throw new Error("Invalid mask probabilities or dimensions.");
+  }
 }
 
 export function countMaskPixels(binaryMask) {

@@ -37,6 +37,11 @@
       6,
       6
     );
+    function assert(condition, message) {
+      if (!condition) throw new Error(message);
+    }
+    assert(measurement.maskArea.maskPixelCount === 4, "Expected four mask pixels");
+    assert(measurement.modelInputMaskPixelCount === 16, "Unexpected converted area");
 
     const results = [
       "Food: " + measurement.food,

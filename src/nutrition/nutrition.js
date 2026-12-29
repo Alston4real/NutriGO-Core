@@ -21,8 +21,11 @@ export function calculateNutrition(
   }
 
   const result = {};
+  const per100g =
+    nutritionPer100g.per100g ??
+    nutritionPer100g;
 
-  for (const [nutrient, value] of Object.entries(nutritionPer100g)) {
+  for (const [nutrient, value] of Object.entries(per100g)) {
     if (!Number.isFinite(value) || value < 0) {
       throw new Error(`Invalid value for ${nutrient}.`);
     }

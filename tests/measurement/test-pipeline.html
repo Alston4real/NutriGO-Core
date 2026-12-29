@@ -19,6 +19,11 @@
     try {
       const rice = measureFood("rice_cooked", 100);
       const chicken = measureFood("chicken_cooked", 100);
+      if (rice.estimatedMassGrams !== 80) throw new Error("Rice mass mismatch");
+      if (chicken.estimatedMassGrams !== 105) throw new Error("Chicken mass mismatch");
+      if (!rice.estimatedNutrition || rice.estimatedNutrition.protein !== 2.16) {
+        throw new Error("Rice nutrition mismatch");
+      }
 
       results.textContent =
         "SUCCESS\n\n" +

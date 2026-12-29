@@ -9,7 +9,12 @@ export function calculateEllipsoidVolume(
   widthCm,
   heightCm
 ) {
-  if (lengthCm <= 0 || widthCm <= 0 || heightCm <= 0) {
+  if (
+    ![lengthCm, widthCm, heightCm].every(Number.isFinite) ||
+    lengthCm <= 0 ||
+    widthCm <= 0 ||
+    heightCm <= 0
+  ) {
     throw new Error("Dimensions must be greater than zero.");
   }
 
@@ -27,7 +32,12 @@ export function calculateMoundVolume(
   widthCm,
   heightCm
 ) {
-  if (lengthCm <= 0 || widthCm <= 0 || heightCm <= 0) {
+  if (
+    ![lengthCm, widthCm, heightCm].every(Number.isFinite) ||
+    lengthCm <= 0 ||
+    widthCm <= 0 ||
+    heightCm <= 0
+  ) {
     throw new Error("Dimensions must be greater than zero.");
   }
 
@@ -44,7 +54,11 @@ export function calculateFlatFoodVolume(
   areaCm2,
   thicknessCm
 ) {
-  if (areaCm2 <= 0 || thicknessCm <= 0) {
+  if (
+    ![areaCm2, thicknessCm].every(Number.isFinite) ||
+    areaCm2 <= 0 ||
+    thicknessCm <= 0
+  ) {
     throw new Error("Area and thickness must be greater than zero.");
   }
 

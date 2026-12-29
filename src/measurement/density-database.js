@@ -8,32 +8,42 @@
  * laboratory measurements.
  */
 
-export const FOOD_DENSITY = {
-  rice_cooked: 0.80,
-  chicken_cooked: 1.05,
-  chicken_raw: 1.04,
-  fish_cooked: 1.03,
-  egg_cooked: 1.03,
-  cucumber: 0.96,
-  tomato: 0.95,
-  carrot: 1.04,
-  potato_cooked: 1.08,
-  broccoli: 0.95,
-  lettuce: 0.25,
-  bread: 0.25,
-  noodles_cooked: 0.75,
-  shrimp_cooked: 1.05,
-  sausage: 1.00
-};
+export const FOOD_DENSITY = Object.freeze({
+  rice_cooked: { valueGPerCm3: 0.80, kind: "bulk", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 30 },
+  chicken_cooked: { valueGPerCm3: 1.05, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 },
+  chicken_raw: { valueGPerCm3: 1.04, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 },
+  fish_cooked: { valueGPerCm3: 1.03, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 },
+  fish_raw: { valueGPerCm3: 1.02, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 },
+  egg_cooked: { valueGPerCm3: 1.03, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 },
+  cucumber: { valueGPerCm3: 0.96, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 },
+  tomato: { valueGPerCm3: 0.95, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 },
+  carrot: { valueGPerCm3: 1.04, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 },
+  potato_cooked: { valueGPerCm3: 1.08, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 30 },
+  broccoli: { valueGPerCm3: 0.95, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 30 },
+  lettuce: { valueGPerCm3: 0.25, kind: "bulk", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 35 },
+  bread: { valueGPerCm3: 0.25, kind: "bulk", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 35 },
+  noodles_cooked: { valueGPerCm3: 0.75, kind: "bulk", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 30 },
+  shrimp_cooked: { valueGPerCm3: 1.05, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 },
+  sausage: { valueGPerCm3: 1.00, kind: "intrinsic", status: "approximate", source: "NutriGO prototype estimate; not laboratory measured", uncertaintyPercent: 25 }
+});
 
 export function getFoodDensity(foodName) {
-  const density = FOOD_DENSITY[foodName];
-
-  if (density === undefined) {
-    throw new Error(
-      `No density value found for: ${foodName}`
-    );
+  const record = FOOD_DENSITY[foodName];
+  if (!record) {
+    throw new Error(`No density value found for: ${foodName}`);
   }
+  if (!Number.isFinite(record.valueGPerCm3) || record.valueGPerCm3 <= 0) {
+    throw new Error(`Invalid density value for: ${foodName}`);
+  }
+  return record.valueGPerCm3;
+}
 
-  return density;
+export function getFoodDensityRecord(foodName) {
+  const record = FOOD_DENSITY[foodName];
+  if (!record) return null;
+  return {
+    ...record,
+    foodIdentifier: foodName,
+    units: "g/cm3"
+  };
 }

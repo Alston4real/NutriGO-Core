@@ -1,0 +1,16 @@
+{
+  "name": "nutrigo-core",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/unit/*.test.js",
+    "test:segmentation": "python3 tests/segmentation/evaluate_iou.py"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.20.1"
+  }
+}

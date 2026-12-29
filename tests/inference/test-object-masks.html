@@ -17,6 +17,9 @@
     } from "../../src/inference/object-masks.js";
 
     const results = [];
+    function assert(condition, message) {
+      if (!condition) throw new Error(message);
+    }
 
     const probabilities = new Float32Array([
       0.9, 0.8, 0.1,
@@ -39,9 +42,16 @@
       detection, probabilities, 3, 3
     );
 
-    results.push(
-      "Binary mask: " + Array.from(mask).join(", ")
-    );
+    assert(Array.from(mask).join(",") === "1,1,0,0,1,0,0,0,1",
+      "Expected binary threshold mask");
+    assert(pixelCount === 5, "Expected 5 foreground pixels");
+    assert(record.maskPixelCount === 5, "Object mask count differs");
+    assert(createBinaryMask(new Float32Array([0.5]), 1, 1, 0.5)[0] === 1,
+      "Threshold must include values equal to threshold");
+    assert(Array.from(createBinaryMask(new Float32Array(4), 2, 2)).join(",") === "0,0,0,0",
+      "Empty mask must remain empty");
+
+    results.push("Binary mask: " + Array.from(mask).join(", "));
 
     results.push(
       "Mask pixels: " + pixelCount

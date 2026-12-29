@@ -75,6 +75,14 @@ export function createObjectMeasurement(
   imageWidth,
   imageHeight
 ) {
+  if (
+    !Number.isFinite(imageWidth) ||
+    !Number.isFinite(imageHeight) ||
+    imageWidth <= 0 ||
+    imageHeight <= 0
+  ) {
+    throw new Error("Invalid original image dimensions.");
+  }
   const dimensions = calculateObjectDimensions(detection);
 
   const maskArea = calculateMaskArea(

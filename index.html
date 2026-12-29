@@ -1,79 +1,30 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NutriGO-Core</title>
-
-  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
-
+  <link rel="icon" href="data:,">
+  <script src="./vendor/onnxruntime-web/ort.min.js"></script>
   <style>
-    body {
-      max-width: 760px;
-      margin: 0 auto;
-      padding: 32px 20px;
-      font-family: system-ui, sans-serif;
-      background: #f6f8fb;
-      color: #18212f;
-    }
-
-    main {
-      background: white;
-      border: 1px solid #dce3ec;
-      border-radius: 16px;
-      padding: 24px;
-    }
-
-    button {
-      padding: 12px 18px;
-      border: 0;
-      border-radius: 10px;
-      background: #1769aa;
-      color: white;
-      font-size: 1rem;
-      cursor: pointer;
-      margin: 5px 0;
-    }
-
-    button:disabled {
-      opacity: 0.5;
-    }
-
-    input {
-      margin: 15px 0;
-    }
-
-    #preview {
-      width: 100%;
-      max-height: 400px;
-      object-fit: contain;
-      border-radius: 12px;
-      margin-top: 15px;
-      display: none;
-    }
-
-    #status {
-      margin-top: 18px;
-      padding: 14px;
-      border-radius: 10px;
-      background: #eef3f8;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-
-    .section {
-      margin-top: 28px;
-      padding-top: 15px;
-      border-top: 1px solid #dce3ec;
-    }
+    :root { color-scheme: light; }
+    body { max-width: 900px; margin: 0 auto; padding: 32px 20px; font-family: system-ui, sans-serif; background: #f6f8fb; color: #18212f; }
+    main { background: white; border: 1px solid #dce3ec; border-radius: 16px; padding: 24px; }
+    button { padding: 12px 18px; border: 0; border-radius: 10px; background: #1769aa; color: white; font-size: 1rem; cursor: pointer; margin: 5px 0; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    input, select { margin: 8px 6px 8px 0; }
+    #preview { width: 100%; max-height: 400px; object-fit: contain; border-radius: 12px; margin-top: 15px; display: none; }
+    #status, #modelStatus, #imageStatus, #inferenceStatus { margin-top: 18px; padding: 14px; border-radius: 10px; background: #eef3f8; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .section { margin-top: 28px; padding-top: 15px; border-top: 1px solid #dce3ec; }
+    #segmentationCanvas { display: none; width: 100%; max-height: 400px; margin-top: 15px; border-radius: 12px; }
+    .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 14px; }
+    label { display: flex; flex-direction: column; font-size: 0.9rem; }
   </style>
 </head>
-
 <body>
   <main>
     <h1>NutriGO-Core</h1>
-    <p>AI-powered food recognition and nutrition estimation.</p>
+    <p>AI-powered food recognition and nutrition estimation. Prototype measurements are not clinical or laboratory-grade results.</p>
 
     <div class="section">
       <h2>1. Load AI model</h2>
@@ -83,543 +34,511 @@
 
     <div class="section">
       <h2>2. Upload food photograph</h2>
-      <p>Select a photograph of your meal.</p>
-
-      <input
-        type="file"
-        id="imageInput"
-        accept="image/*"
-      >
-
+      <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp">
       <img id="preview" alt="Selected food photograph">
-<canvas
-  id="segmentationCanvas"
-  width="640"
-  height="640"
-  style="display:none; width:100%; max-height:400px; margin-top:15px; border-radius:12px;"
-></canvas>
-
-<button id="downloadMaskButton" disabled>
-  Download Segmentation Mask
-</button>
-
-      <div id="imageStatus">
-        No photograph selected.
-      </div>
-      <button id="runButton" disabled>
-  Run food recognition
-</button>
-
-<div id="inferenceStatus">
-  Waiting for a model and photograph.
-</div>
+      <canvas id="segmentationCanvas" width="640" height="640"></canvas>
+      <button id="downloadMaskButton" disabled>Download segmentation overlay</button>
+      <div id="imageStatus">No photograph selected.</div>
     </div>
 
+    <div class="section">
+      <h2>3. Configure inference</h2>
+      <div class="field-grid">
+        <label>Confidence threshold
+          <input id="confidenceInput" type="number" min="0" max="1" step="0.05" value="0.25">
+        </label>
+        <label>Maximum detections
+          <input id="maxDetectionsInput" type="number" min="1" max="100" step="1" value="20">
+        </label>
+      </div>
+      <h3>Optional plate calibration</h3>
+      <p>Enter the visible plate dimensions in the photograph and the known real plate dimensions. Perspective correction is not provided.</p>
+      <div class="field-grid">
+        <label>Plate width (pixels)<input id="plateWidthPixels" type="number" min="1" step="1"></label>
+        <label>Plate height (pixels)<input id="plateHeightPixels" type="number" min="1" step="1"></label>
+        <label>Plate width (mm)<input id="plateWidthMm" type="number" min="1" step="1" value="260"></label>
+        <label>Plate height (mm)<input id="plateHeightMm" type="number" min="1" step="1" value="260"></label>
+      </div>
+      <button id="runButton" disabled>Run food recognition</button>
+      <div id="inferenceStatus">Waiting for a model and photograph.</div>
+    </div>
   </main>
 
-  <script>
-    const MODEL_PATH =
-      "./models/food-segmentation/best.onnx";
-    const CLASS_NAMES = [
-  "plate",
-  "rice",
-  "chicken",
-  "cucumber",
-  "egg",
-  "bean_sprouts",
-  "shrimp",
-  "sausage",
-  "noodles",
-  "sauce",
-  "pepper",
-  "fish",
-  "broccoli",
-  "lettuce",
-  "carrot",
-  "tomato",
-  "onion",
-  "potato",
-  "bread",
-  "other_ingredients"
-];
+  <script type="module">
+    import { MODEL_CLASS_NAMES } from "./src/config/food-identifiers.js";
+    import { createObjectMaskRecord } from "./src/inference/object-masks.js";
+    import { applyNMS } from "./src/inference/postprocessing.js";
+    import { createObjectMeasurement } from "./src/measurement/object-measurements.js";
+    import { createPlateCalibration, letterboxTransform } from "./src/measurement/calibration.js";
+
+    const MODEL_PATH = "./models/food-segmentation/best.onnx";
+    const MODEL_SIZE = 640;
+    const CLASS_NAMES = MODEL_CLASS_NAMES;
 
     let modelSession = null;
     let imageUrl = null;
     let latestMaskCanvas = null;
+    let inferenceRunning = false;
+    let inferenceGeneration = 0;
+    let validImage = null;
 
-    const loadButton =
-      document.getElementById("loadButton");
+    const loadButton = document.getElementById("loadButton");
+    const modelStatus = document.getElementById("modelStatus");
+    const imageInput = document.getElementById("imageInput");
+    const preview = document.getElementById("preview");
+    const imageStatus = document.getElementById("imageStatus");
+    const runButton = document.getElementById("runButton");
+    const inferenceStatus = document.getElementById("inferenceStatus");
+    const downloadMaskButton = document.getElementById("downloadMaskButton");
+    const segmentationCanvas = document.getElementById("segmentationCanvas");
+    const confidenceInput = document.getElementById("confidenceInput");
+    const maxDetectionsInput = document.getElementById("maxDetectionsInput");
 
-    const modelStatus =
-      document.getElementById("modelStatus");
+    function updateRunButton() {
+      runButton.disabled = !modelSession || !validImage || inferenceRunning;
+    }
 
-    const imageInput =
-      document.getElementById("imageInput");
+    function clearInferenceOutput() {
+      inferenceGeneration++;
+      latestMaskCanvas = null;
+      downloadMaskButton.disabled = true;
+      segmentationCanvas.style.display = "none";
+      inferenceStatus.textContent = "Waiting for recognition to run.";
+    }
 
-    const preview =
-      document.getElementById("preview");
-
-    const imageStatus =
-      document.getElementById("imageStatus");
-    const runButton =
-  document.getElementById("runButton");
-
-const inferenceStatus =
-  document.getElementById("inferenceStatus");
-const downloadMaskButton =
-  document.getElementById("downloadMaskButton");
-
-downloadMaskButton.addEventListener("click", () => {
-  if (!latestMaskCanvas) return;
-
-  const link = document.createElement("a");
-
-  link.href = latestMaskCanvas.toDataURL("image/png");
-  link.download = "nutrigo-segmentation-mask.png";
-
-  link.click();
-});
+    downloadMaskButton.addEventListener("click", () => {
+      if (!latestMaskCanvas) return;
+      const link = document.createElement("a");
+      link.href = latestMaskCanvas.toDataURL("image/png");
+      link.download = "nutrigo-segmentation-overlay.png";
+      link.click();
+    });
 
     loadButton.addEventListener("click", async () => {
       loadButton.disabled = true;
       modelStatus.textContent = "Loading model...";
-
       try {
-        if (!window.ort) {
-          throw new Error("ONNX Runtime failed to load.");
+        if (!window.ort) throw new Error("ONNX Runtime failed to load.");
+        ort.env.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 1);
+        modelSession = await ort.InferenceSession.create(MODEL_PATH, {
+          executionProviders: ["wasm"],
+          graphOptimizationLevel: "all"
+        });
+        if (!modelSession.inputNames?.length || !modelSession.outputNames?.length) {
+          throw new Error("The model has no usable input or output names.");
         }
-
-        ort.env.wasm.numThreads = 1;
-
-        modelSession =
-          await ort.InferenceSession.create(
-            MODEL_PATH,
-            {
-              executionProviders: ["wasm"],
-              graphOptimizationLevel: "all"
-            }
-          );
-
-runButton.disabled = !imageInput.files.length;
-
         modelStatus.textContent =
-          "SUCCESS: AI model loaded.\n" +
-          "Input: " + modelSession.inputNames[0] +
-          "\nOutputs: " +
-          modelSession.outputNames.join(", ");
-
+          "SUCCESS: AI model loaded.\nInput: " + modelSession.inputNames[0] +
+          "\nOutputs: " + modelSession.outputNames.join(", ");
       } catch (error) {
-        modelStatus.textContent =
-          "MODEL LOAD FAILED:\n" + error.message;
+        modelSession = null;
+        modelStatus.textContent = "MODEL LOAD FAILED:\n" + (error?.message || String(error));
       } finally {
         loadButton.disabled = false;
+        updateRunButton();
       }
     });
 
-    imageInput.addEventListener("change", () => {
-      const file = imageInput.files[0];
-
-      if (!file) return;
-      
-      // Clear the previous photograph's segmentation mask.
-      latestMaskCanvas = null;
-      downloadMaskButton.disabled = true;
-      document.getElementById("segmentationCanvas").style.display = "none";
-
-      if (!file.type.startsWith("image/")) {
+    imageInput.addEventListener("change", async () => {
+      const file = imageInput.files?.[0];
+      clearInferenceOutput();
+      validImage = null;
+      if (!file) {
+        imageStatus.textContent = "No photograph selected.";
+        preview.style.display = "none";
+        updateRunButton();
+        return;
+      }
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        imageStatus.textContent = "Please select a JPEG, PNG or WebP image.";
+        preview.style.display = "none";
+        updateRunButton();
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        imageStatus.textContent = "Please select an image smaller than 20 MB.";
+        preview.style.display = "none";
+        updateRunButton();
+        return;
+      }
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+      imageUrl = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        if (image.naturalWidth <= 0 || image.naturalHeight <= 0) {
+          imageStatus.textContent = "The selected file cannot be decoded as an image.";
+          return;
+        }
+        validImage = { file, image, width: image.naturalWidth, height: image.naturalHeight };
+        preview.src = imageUrl;
+        preview.style.display = "block";
         imageStatus.textContent =
-          "Please select a valid image.";
+          `Photograph ready\nFilename: ${file.name}\nSize: ${(file.size / 1024).toFixed(2)} KB\nDimensions: ${image.naturalWidth} × ${image.naturalHeight} px`;
+        updateRunButton();
+      };
+      image.onerror = () => {
+        validImage = null;
+        imageStatus.textContent = "The selected file could not be decoded.";
+        updateRunButton();
+      };
+      image.src = imageUrl;
+    });
+
+    function getLetterboxCanvas(image) {
+      const canvas = document.createElement("canvas");
+      canvas.width = MODEL_SIZE;
+      canvas.height = MODEL_SIZE;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.fillStyle = "rgb(114, 114, 114)";
+      ctx.fillRect(0, 0, MODEL_SIZE, MODEL_SIZE);
+      const transform = letterboxTransform(image.naturalWidth, image.naturalHeight, MODEL_SIZE, MODEL_SIZE);
+      ctx.drawImage(
+        image,
+        transform.offsetX,
+        transform.offsetY,
+        transform.scaledWidth,
+        transform.scaledHeight
+      );
+      return { canvas, ctx, transform };
+    }
+
+    function tensorToFloat32(tensor) {
+      if (!tensor || !tensor.data) throw new Error("Missing model tensor.");
+      if (tensor.data.length === 0) throw new Error("Model returned an empty tensor.");
+      return tensor.data instanceof Float32Array ? tensor.data : Float32Array.from(tensor.data);
+    }
+
+    function findDetectionAndPrototype(outputs) {
+      let detection = null;
+      let prototype = null;
+      for (const name of modelSession.outputNames) {
+        const tensor = outputs[name];
+        if (!tensor?.dims?.length) continue;
+        if (tensor.dims.length === 3) detection = detection || tensor;
+        if (tensor.dims.length === 4) prototype = prototype || tensor;
+      }
+      if (!detection) throw new Error("Could not find the 3-D detection output.");
+      if (!prototype) throw new Error("Could not find the 4-D segmentation prototype output.");
+      return { detection, prototype };
+    }
+
+    function parseCandidates(detectionTensor, confidenceThreshold) {
+      const dims = detectionTensor.dims;
+      if (dims.length !== 3 || dims[0] !== 1) throw new Error(`Unsupported detection output shape: ${dims.join("×")}`);
+      const data = tensorToFloat32(detectionTensor);
+      let candidateCount;
+      let candidateStride;
+      let candidateMajor;
+      if (dims[1] > dims[2]) {
+        candidateCount = dims[1];
+        candidateStride = dims[2];
+        candidateMajor = true;
+      } else {
+        candidateCount = dims[2];
+        candidateStride = dims[1];
+        candidateMajor = false;
+      }
+      if (candidateStride < 4 + CLASS_NAMES.length) {
+        throw new Error(`Detection output has only ${candidateStride} values per candidate.`);
+      }
+
+      const candidates = [];
+      for (let i = 0; i < candidateCount; i++) {
+        const base = candidateMajor ? i * candidateStride : i;
+        const stride = candidateMajor ? 1 : candidateCount;
+        let bestClass = -1;
+        let bestConfidence = 0;
+        for (let c = 0; c < CLASS_NAMES.length; c++) {
+          const confidence = data[base + (4 + c) * stride];
+          if (Number.isFinite(confidence) && confidence > bestConfidence) {
+            bestConfidence = confidence;
+            bestClass = c;
+          }
+        }
+        if (bestConfidence >= confidenceThreshold) {
+          const coefficients = [];
+          const coefficientOffset = 4 + CLASS_NAMES.length;
+          for (let k = 0; k < candidateStride - coefficientOffset; k++) {
+            coefficients.push(data[base + (coefficientOffset + k) * stride]);
+          }
+          candidates.push({
+            className: CLASS_NAMES[bestClass],
+            confidence: bestConfidence,
+            x: data[base + 0 * stride],
+            y: data[base + 1 * stride],
+            width: data[base + 2 * stride],
+            height: data[base + 3 * stride],
+            maskCoefficients: coefficients
+          });
+        }
+      }
+      return candidates;
+    }
+
+    function sigmoid(value) {
+      if (value >= 0) {
+        const z = Math.exp(-value);
+        return 1 / (1 + z);
+      }
+      const z = Math.exp(value);
+      return z / (1 + z);
+    }
+
+    function createModelMask(detection, prototypeData, prototypeShape) {
+      const protoChannels = prototypeShape[1];
+      const protoHeight = prototypeShape[2];
+      const protoWidth = prototypeShape[3];
+      if (detection.maskCoefficients.length !== protoChannels) {
+        throw new Error(`Mask coefficient count (${detection.maskCoefficients.length}) does not match prototype channels (${protoChannels}).`);
+      }
+      const probabilities = new Float32Array(protoWidth * protoHeight);
+      const left = detection.x - detection.width / 2;
+      const right = detection.x + detection.width / 2;
+      const top = detection.y - detection.height / 2;
+      const bottom = detection.y + detection.height / 2;
+      for (let y = 0; y < protoHeight; y++) {
+        for (let x = 0; x < protoWidth; x++) {
+          const pixelIndex = y * protoWidth + x;
+          let logit = 0;
+          for (let k = 0; k < protoChannels; k++) {
+            logit += detection.maskCoefficients[k] * prototypeData[k * protoHeight * protoWidth + pixelIndex];
+          }
+          const centerX = (x + 0.5) * MODEL_SIZE / protoWidth;
+          const centerY = (y + 0.5) * MODEL_SIZE / protoHeight;
+          probabilities[pixelIndex] =
+            centerX >= left && centerX <= right && centerY >= top && centerY <= bottom
+              ? sigmoid(logit)
+              : 0;
+        }
+      }
+      return { probabilities, protoWidth, protoHeight };
+    }
+
+    function resizeMaskToModel(maskProbabilities, protoWidth, protoHeight) {
+      const modelMask = new Uint8Array(MODEL_SIZE * MODEL_SIZE);
+      for (let y = 0; y < MODEL_SIZE; y++) {
+        for (let x = 0; x < MODEL_SIZE; x++) {
+          const sx = Math.min(protoWidth - 1, Math.floor(x * protoWidth / MODEL_SIZE));
+          const sy = Math.min(protoHeight - 1, Math.floor(y * protoHeight / MODEL_SIZE));
+          modelMask[y * MODEL_SIZE + x] =
+            maskProbabilities[sy * protoWidth + sx] >= 0.5 ? 1 : 0;
+        }
+      }
+      return modelMask;
+    }
+
+    function maskToOriginal(modelMask, originalWidth, originalHeight, letterbox) {
+      const originalMask = new Uint8Array(originalWidth * originalHeight);
+      for (let oy = 0; oy < originalHeight; oy++) {
+        for (let ox = 0; ox < originalWidth; ox++) {
+          const mx = ox * letterbox.scale + letterbox.offsetX;
+          const my = oy * letterbox.scale + letterbox.offsetY;
+          const ix = Math.floor(mx);
+          const iy = Math.floor(my);
+          if (ix >= 0 && ix < MODEL_SIZE && iy >= 0 && iy < MODEL_SIZE) {
+            originalMask[oy * originalWidth + ox] = modelMask[iy * MODEL_SIZE + ix];
+          }
+        }
+      }
+      return originalMask;
+    }
+
+    function transformDetectionToOriginal(detection, letterbox) {
+      const topLeft = letterbox.toOriginalPoint(detection.x - detection.width / 2, detection.y - detection.height / 2);
+      const bottomRight = letterbox.toOriginalPoint(detection.x + detection.width / 2, detection.y + detection.height / 2);
+      return {
+        ...detection,
+        x: (topLeft.x + bottomRight.x) / 2,
+        y: (topLeft.y + bottomRight.y) / 2,
+        width: Math.max(0, bottomRight.x - topLeft.x),
+        height: Math.max(0, bottomRight.y - topLeft.y)
+      };
+    }
+
+    function createCombinedOverlay(originalWidth, originalHeight, originalMasks) {
+      const canvas = document.createElement("canvas");
+      canvas.width = originalWidth;
+      canvas.height = originalHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(validImage.image, 0, 0, originalWidth, originalHeight);
+      const colors = [
+        [0,255,0], [0,150,255], [255,165,0], [200,0,255], [255,80,120],
+        [0,200,180], [255,220,0], [120,100,255], [255,120,0], [100,220,100]
+      ];
+      for (let index = 0; index < originalMasks.length; index++) {
+        const [r,g,b] = colors[index % colors.length];
+        const imageData = ctx.getImageData(0, 0, originalWidth, originalHeight);
+        const data = imageData.data;
+        for (let i = 0; i < originalMasks[index].length; i++) {
+          if (originalMasks[index][i] === 1) {
+            const offset = i * 4;
+            data[offset] = Math.round(data[offset] * 0.45 + r * 0.55);
+            data[offset + 1] = Math.round(data[offset + 1] * 0.45 + g * 0.55);
+            data[offset + 2] = Math.round(data[offset + 2] * 0.45 + b * 0.55);
+          }
+        }
+        ctx.putImageData(imageData, 0, 0);
+      }
+      return canvas;
+    }
+
+    async function runFoodInference() {
+      if (!modelSession) return;
+      if (!validImage) return;
+      const confidenceThreshold = Number(confidenceInput.value);
+      const maxDetections = Number(maxDetectionsInput.value);
+      if (!Number.isFinite(confidenceThreshold) || confidenceThreshold < 0 || confidenceThreshold > 1) {
+        inferenceStatus.textContent = "Inference configuration error: confidence must be from 0 to 1.";
+        return;
+      }
+      if (!Number.isInteger(maxDetections) || maxDetections < 1 || maxDetections > 100) {
+        inferenceStatus.textContent = "Inference configuration error: maximum detections must be an integer from 1 to 100.";
         return;
       }
 
-      if (imageUrl) {
-        URL.revokeObjectURL(imageUrl);
-      }
-
-      imageUrl = URL.createObjectURL(file);
-
-      preview.src = imageUrl;
-      preview.style.display = "block";
-
-      imageStatus.textContent =
-        "Photograph uploaded successfully!\n" +
-        "Filename: " + file.name +
-        "\nSize: " +
-        (file.size / 1024).toFixed(2) + " KB";
-      runButton.disabled = !modelSession;
-    });
-    
-async function runFoodInference() {
-  if (!modelSession) {
-    inferenceStatus.textContent = "Please load the AI model first.";
-    return;
-  }
-
-  const file = imageInput.files[0];
-
-  if (!file) {
-    inferenceStatus.textContent = "Please select a photograph first.";
-    return;
-  }
-
-  runButton.disabled = true;
-  inferenceStatus.textContent = "Preparing photograph...";
-
-  try {
-    const image = new Image();
-
-    image.src = imageUrl;
-
-    await new Promise((resolve, reject) => {
-      image.onload = resolve;
-      image.onerror = reject;
-    });
-
-    const canvas = document.createElement("canvas");
-    canvas.width = 640;
-    canvas.height = 640;
-
-    const ctx = canvas.getContext("2d");
-
-    // Preserve the photograph's proportions.
-    ctx.fillStyle = "rgb(114, 114, 114)";
-    ctx.fillRect(0, 0, 640, 640);
-
-    const scale = Math.min(
-      640 / image.width,
-      640 / image.height
-    );
-
-    const width = Math.round(image.width * scale);
-    const height = Math.round(image.height * scale);
-
-    const left = Math.round((640 - width) / 2);
-    const top = Math.round((640 - height) / 2);
-
-    ctx.drawImage(image, left, top, width, height);
-
-    // Convert RGB pixels into the model's NCHW format.
-    const pixels = ctx.getImageData(0, 0, 640, 640).data;
-
-    const inputData = new Float32Array(3 * 640 * 640);
-
-    for (let i = 0; i < 640 * 640; i++) {
-      inputData[i] = pixels[i * 4] / 255;
-      inputData[640 * 640 + i] = pixels[i * 4 + 1] / 255;
-      inputData[2 * 640 * 640 + i] = pixels[i * 4 + 2] / 255;
-    }
-
-    const inputTensor = new ort.Tensor(
-      "float32",
-      inputData,
-      [1, 3, 640, 640]
-    );
-
-    inferenceStatus.textContent = "Running AI model...";
-
-    const outputs = await modelSession.run({
-      [modelSession.inputNames[0]]: inputTensor
-    });
-
-    
-const predictionTensor = outputs[modelSession.outputNames[0]];
-const predictionData = predictionTensor.data;
-const maskPrototypeTensor = outputs[modelSession.outputNames[1]];
-const maskPrototypeData = maskPrototypeTensor.data;
-const prototypeShape = maskPrototypeTensor.dims;
-
-const numberOfCandidates = 8400;
-const numberOfClasses = CLASS_NAMES.length;
-
-const candidates = [];
-
-for (let i = 0; i < numberOfCandidates; i++) {
-  let bestClass = -1;
-  let bestConfidence = 0;
-
-  for (let c = 0; c < numberOfClasses; c++) {
-    const confidence =
-      predictionData[(4 + c) * numberOfCandidates + i];
-
-    if (confidence > bestConfidence) {
-      bestConfidence = confidence;
-      bestClass = c;
-    }
-  }
-
-  if (bestConfidence >= 0.25) {
-    candidates.push({
-  className: CLASS_NAMES[bestClass],
-  confidence: bestConfidence,
-  x: predictionData[i],
-  y: predictionData[numberOfCandidates + i],
-  width: predictionData[2 * numberOfCandidates + i],
-  height: predictionData[3 * numberOfCandidates + i],
-
-  maskCoefficients: Array.from(
-    { length: 32 },
-    (_, k) => predictionData[(24 + k) * numberOfCandidates + i]
-  )
-});
-  }
-}
-
-
-function calculateIoU(a, b) {
-  const ax1 = a.x - a.width / 2;
-  const ay1 = a.y - a.height / 2;
-  const ax2 = a.x + a.width / 2;
-  const ay2 = a.y + a.height / 2;
-
-  const bx1 = b.x - b.width / 2;
-  const by1 = b.y - b.height / 2;
-  const bx2 = b.x + b.width / 2;
-  const by2 = b.y + b.height / 2;
-
-  const intersectionWidth = Math.max(
-    0, Math.min(ax2, bx2) - Math.max(ax1, bx1)
-  );
-
-  const intersectionHeight = Math.max(
-    0, Math.min(ay2, by2) - Math.max(ay1, by1)
-  );
-
-  const intersection =
-    intersectionWidth * intersectionHeight;
-
-  const areaA = a.width * a.height;
-  const areaB = b.width * b.height;
-
-  const union = areaA + areaB - intersection;
-
-  return union > 0 ? intersection / union : 0;
-}
-
-candidates.sort((a, b) => b.confidence - a.confidence);
-    const candidatesAboveThreshold = candidates.length;
-
-const selectedPredictions = [];
-
-while (candidates.length > 0) {
-  const best = candidates.shift();
-
-  selectedPredictions.push(best);
-
-  for (let i = candidates.length - 1; i >= 0; i--) {
-    if (
-      candidates[i].className === best.className &&
-      calculateIoU(best, candidates[i]) > 0.45
-    ) {
-      candidates.splice(i, 1);
-    }
-  }
-}
-
-const topPredictions = selectedPredictions.slice(0, 10);
-
-const segmentationCanvas =
-  document.getElementById("segmentationCanvas");
-    let maskAreaReport = "";
-
-if (topPredictions.length > 0) {
-  const {
-  createObjectMaskRecord
-} = await import("./src/inference/object-masks.js");
-
-const {
-  createObjectMeasurement
-} = await import("./src/measurement/object-measurements.js");
-  
-  const individualObjectMasks = [];
-  const individualMeasurements = [];
-  const protoChannels = prototypeShape[1];
-  const protoHeight = prototypeShape[2];
-  const protoWidth = prototypeShape[3];
-
-  const protoCanvas = document.createElement("canvas");
-  protoCanvas.width = protoWidth;
-  protoCanvas.height = protoHeight;
-
-  const protoCtx = protoCanvas.getContext("2d");
-  const maskImage = protoCtx.createImageData(
-    protoWidth,
-    protoHeight
-  );
-
-  let maskPixelCount = 0;
-
-  // Different colours help distinguish detected food items.
-  const maskColors = [
-    [0, 255, 0],
-    [0, 150, 255],
-    [255, 165, 0],
-    [200, 0, 255],
-    [255, 80, 120],
-    [0, 200, 180],
-    [255, 220, 0],
-    [120, 100, 255],
-    [255, 120, 0],
-    [100, 220, 100]
-  ];
-
-  topPredictions.forEach((detection, detectionIndex) => {
-  const color = maskColors[
-    detectionIndex % maskColors.length
-  ];
-
-  const left = detection.x - detection.width / 2;
-  const right = detection.x + detection.width / 2;
-  const top = detection.y - detection.height / 2;
-  const bottom = detection.y + detection.height / 2;
-
-  const probabilities = new Float32Array(
-    protoWidth * protoHeight
-  );
-
-  for (let y = 0; y < protoHeight; y++) {
-    for (let x = 0; x < protoWidth; x++) {
-      const pixelIndex = y * protoWidth + x;
-
-      let maskLogit = 0;
-
-      for (let k = 0; k < protoChannels; k++) {
-        maskLogit +=
-          detection.maskCoefficients[k] *
-          maskPrototypeData[
-            k * protoHeight * protoWidth + pixelIndex
-          ];
-      }
-
-      const probability =
-        1 / (1 + Math.exp(-maskLogit));
-
-      const centerX = (x + 0.5) * 640 / protoWidth;
-      const centerY = (y + 0.5) * 640 / protoHeight;
-
-      const insideBox =
-        centerX >= left &&
-        centerX <= right &&
-        centerY >= top &&
-        centerY <= bottom;
-
-      if (insideBox) {
-        probabilities[pixelIndex] = probability;
-      }
-
-      const offset = pixelIndex * 4;
-
-      if (
-        probability > 0.5 &&
-        insideBox &&
-        maskImage.data[offset + 3] === 0
-      ) {
-        maskPixelCount++;
-
-        maskImage.data[offset] = color[0];
-        maskImage.data[offset + 1] = color[1];
-        maskImage.data[offset + 2] = color[2];
-        maskImage.data[offset + 3] = 150;
+      inferenceRunning = true;
+      updateRunButton();
+      inferenceStatus.textContent = "Preparing photograph...";
+      const generation = ++inferenceGeneration;
+      let measurementReport = "No measurement report: inference has not produced detections.";
+
+      try {
+        const { canvas, ctx, transform } = getLetterboxCanvas(validImage.image);
+        ctx.getImageData(0, 0, MODEL_SIZE, MODEL_SIZE);
+        const pixels = ctx.getImageData(0, 0, MODEL_SIZE, MODEL_SIZE).data;
+        const inputData = new Float32Array(3 * MODEL_SIZE * MODEL_SIZE);
+        for (let i = 0; i < MODEL_SIZE * MODEL_SIZE; i++) {
+          inputData[i] = pixels[i * 4] / 255;
+          inputData[MODEL_SIZE * MODEL_SIZE + i] = pixels[i * 4 + 1] / 255;
+          inputData[2 * MODEL_SIZE * MODEL_SIZE + i] = pixels[i * 4 + 2] / 255;
+        }
+        const inputTensor = new ort.Tensor("float32", inputData, [1, 3, MODEL_SIZE, MODEL_SIZE]);
+        inferenceStatus.textContent = "Running AI model...";
+        const outputs = await modelSession.run({ [modelSession.inputNames[0]]: inputTensor });
+        if (generation !== inferenceGeneration) return;
+
+        const { detection, prototype } = findDetectionAndPrototype(outputs);
+        const candidates = parseCandidates(detection, confidenceThreshold);
+        const candidatesAboveThreshold = candidates.length;
+        const selectedPredictions = applyNMS(candidates, { iouThreshold: 0.45, maxDetections });
+
+        const prototypeData = tensorToFloat32(prototype);
+        const prototypeShape = prototype.dims;
+        if (prototypeShape[0] !== 1 || prototypeShape.length !== 4) {
+          throw new Error(`Unsupported segmentation prototype shape: ${prototypeShape.join("×")}`);
+        }
+
+        const individualObjectMasks = [];
+        const individualMeasurements = [];
+        const originalMasks = [];
+        for (const detectionItem of selectedPredictions) {
+          const maskInfo = createModelMask(detectionItem, prototypeData, prototypeShape);
+          const modelMask = resizeMaskToModel(maskInfo.probabilities, maskInfo.protoWidth, maskInfo.protoHeight);
+          const originalMask = maskToOriginal(modelMask, validImage.width, validImage.height, transform);
+          originalMasks.push(originalMask);
+
+          const objectMask = createObjectMaskRecord(
+            detectionItem,
+            maskInfo.probabilities,
+            maskInfo.protoWidth,
+            maskInfo.protoHeight
+          );
+          objectMask.originalWidth = validImage.width;
+          objectMask.originalHeight = validImage.height;
+          objectMask.originalMask = originalMask;
+          individualObjectMasks.push(objectMask);
+
+          const originalDetection = transformDetectionToOriginal(detectionItem, transform);
+          const measurement = createObjectMeasurement(
+            originalDetection,
+            originalMask,
+            validImage.width,
+            validImage.height,
+            validImage.width,
+            validImage.height
+          );
+          individualMeasurements.push(measurement);
+        }
+
+        let calibration = null;
+        const plateWidthPixels = Number(document.getElementById("plateWidthPixels").value);
+        const plateHeightPixels = Number(document.getElementById("plateHeightPixels").value);
+        const plateWidthMm = Number(document.getElementById("plateWidthMm").value);
+        const plateHeightMm = Number(document.getElementById("plateHeightMm").value);
+        if ([plateWidthPixels, plateHeightPixels, plateWidthMm, plateHeightMm].every(Number.isFinite) &&
+            plateWidthPixels > 0 && plateHeightPixels > 0 && plateWidthMm > 0 && plateHeightMm > 0) {
+          calibration = createPlateCalibration({
+            referenceWidthPixels: plateWidthPixels,
+            referenceHeightPixels: plateHeightPixels,
+            realWidthMm: plateWidthMm,
+            realHeightMm: plateHeightMm
+          });
+        }
+
+        measurementReport =
+          individualMeasurements.length
+            ? individualMeasurements.map((item, index) => {
+                let line =
+                  `${index + 1}. ${item.food}\n` +
+                  `   Confidence: ${(item.confidence * 100).toFixed(1)}%\n` +
+                  `   Original-image bounding box: ${item.dimensions.widthPixels.toFixed(1)} × ${item.dimensions.heightPixels.toFixed(1)} px\n` +
+                  `   Independent mask pixels: ${item.maskArea.maskPixelCount}\n` +
+                  `   Original-image mask coverage: ${item.maskArea.coveragePercent.toFixed(2)}%`;
+                if (calibration) {
+                  const averageScale = (calibration.scaleMmPerPixel.horizontal + calibration.scaleMmPerPixel.vertical) / 2;
+                  const areaMm2 = item.maskArea.maskPixelCount * averageScale ** 2;
+                  line += `\n   Calibrated 2-D area: ${(areaMm2 / 100).toFixed(2)} cm² (prototype, plane approximation)`;
+                }
+                return line;
+              }).join("\n\n")
+            : "No detections above the configured threshold.";
+
+        if (calibration) {
+          measurementReport +=
+            `\n\nCALIBRATION\nType: known plate reference\nScale: ${calibration.scaleMmPerPixel.horizontal.toFixed(4)} mm/px horizontal, ${calibration.scaleMmPerPixel.vertical.toFixed(4)} mm/px vertical\n` +
+            `Horizontal/vertical difference: ${calibration.scaleDifferencePercent.toFixed(2)}%\nLimitations: ${calibration.limitations.join(" ")}`;
+        } else {
+          measurementReport += "\n\nCALIBRATION\nNo valid plate calibration supplied. Pixel dimensions are not real-world measurements.";
+        }
+
+        if (selectedPredictions.length) {
+          const overlay = createCombinedOverlay(validImage.width, validImage.height, originalMasks);
+          latestMaskCanvas = overlay;
+          downloadMaskButton.disabled = false;
+          segmentationCanvas.width = validImage.width;
+          segmentationCanvas.height = validImage.height;
+          const segmentationCtx = segmentationCanvas.getContext("2d");
+          segmentationCtx.drawImage(overlay, 0, 0);
+          segmentationCanvas.style.display = "block";
+        } else {
+          segmentationCanvas.style.display = "none";
+          latestMaskCanvas = null;
+          downloadMaskButton.disabled = true;
+        }
+
+        const predictionReport = selectedPredictions.length
+          ? selectedPredictions.map((item, index) => `${index + 1}. ${item.className} — ${(item.confidence * 100).toFixed(1)}%`).join("\n")
+          : "No predictions above the configured confidence threshold.";
+        inferenceStatus.textContent =
+          "RAW FOOD PREDICTIONS\n\n" +
+          predictionReport +
+          `\n\nCandidates above threshold: ${candidatesAboveThreshold}\nDetections returned after NMS: ${selectedPredictions.length}` +
+          "\n\nINDIVIDUAL OBJECT MEASUREMENTS\n\n" + measurementReport;
+      } catch (error) {
+        if (generation !== inferenceGeneration) return;
+        inferenceStatus.textContent =
+          "INFERENCE FAILED:\n" + (error?.message || String(error)) +
+          "\n\nThe previous segmentation result may be stale and was cleared.";
+        console.error(error);
+      } finally {
+        if (generation === inferenceGeneration) {
+          inferenceRunning = false;
+          updateRunButton();
+        }
       }
     }
-  }
 
-  const objectMask = createObjectMaskRecord(
-    detection,
-    probabilities,
-    protoWidth,
-    protoHeight
-  );
-
-  individualObjectMasks.push(objectMask);
-const measurement = createObjectMeasurement(
-  detection,
-  objectMask.mask,
-  objectMask.maskWidth,
-  objectMask.maskHeight,
-  640,
-  640
-);
-
-individualMeasurements.push(measurement);
-});
-
-  const maskCoverage =
-    (maskPixelCount / (protoWidth * protoHeight)) * 100;
-
-  maskAreaReport =
-    "\nObjects segmented: " + topPredictions.length +
-    "\nCombined mask pixels: " + maskPixelCount +
-    "\nCombined mask coverage: " +
-    maskCoverage.toFixed(2) + "%";
-  const measurementReport = individualMeasurements
-  .map((item, index) =>
-    `${index + 1}. ${item.food}\n` +
-    `   Confidence: ${(item.confidence * 100).toFixed(1)}%\n` +
-    `   Bounding box: ${item.dimensions.widthPixels.toFixed(1)} × ${item.dimensions.heightPixels.toFixed(1)} pixels\n` +
-    `   Mask pixels: ${item.maskArea.maskPixelCount}\n` +
-    `   Mask coverage: ${item.maskArea.coveragePercent.toFixed(2)}%`
-  )
-  .join("\n\n");
-
-  protoCtx.putImageData(maskImage, 0, 0);
-
-  latestMaskCanvas = protoCanvas;
-  downloadMaskButton.disabled = false;
-
-  segmentationCanvas.width = 640;
-  segmentationCanvas.height = 640;
-
-  const segmentationCtx =
-    segmentationCanvas.getContext("2d");
-
-  segmentationCtx.drawImage(canvas, 0, 0);
-
-  segmentationCtx.drawImage(
-    protoCanvas,
-    0,
-    0,
-    640,
-    640
-  );
-
-  segmentationCanvas.style.display = "block";
-
-} else {
-  segmentationCanvas.style.display = "none";
-  latestMaskCanvas = null;
-  downloadMaskButton.disabled = true;
-}
-
-    
-const predictionReport = topPredictions.length
-  ? topPredictions.map((item, index) =>
-      `${index + 1}. ${item.className} — ${(item.confidence * 100).toFixed(1)}%`
-    ).join("\n")
-  : "No predictions above 25% confidence.";
-
-inferenceStatus.textContent =
-  "RAW FOOD PREDICTIONS\n\n" +
-  predictionReport +
-  "\n\nCandidates above threshold: " + candidatesAboveThreshold +
-  maskAreaReport +
-  "\n\nINDIVIDUAL OBJECT MEASUREMENTS\n\n" +
-  measurementReport;
-
-
-   
-  } catch (error) {
-    inferenceStatus.textContent =
-      "INFERENCE FAILED:\n" + error.message;
-
-    console.error(error);
-
-  } finally {
-    runButton.disabled = false;
-  }
-}
-
-runButton.addEventListener("click", runFoodInference);
-
+    runButton.addEventListener("click", runFoodInference);
   </script>
 </body>
 </html>
